@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1c1f24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Renova 3D - Taller y Despiece</title>
+<style>
+  :root {
+    --bg: #121417;
+    --panel: #1c1f24;
+    --border: #2e333b;
+    --accent: #f59e0b;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --green: #10b981;
+    --blue: #3b82f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 8px 14px; display: flex; justify-content: space-between; align-items: center;
+  }
+  header h1 { font-size: 15px; font-weight: 700; color: var(--accent); }
+  .header-actions { display: flex; gap: 6px; }
+  .btn-sm {
+    background: #282c34; color: var(--text); border: 1px solid var(--border);
+    padding: 5px 9px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .btn-sm.accent { background: var(--accent); color: #000; border-color: var(--accent); }
+
+  .main-container { display: flex; flex: 1; overflow: hidden; flex-direction: column; }
+  @media (min-width: 850px) { .main-container { flex-direction: row; } }
+
+  #viewer-wrap { position: relative; flex: 1; min-height: 40vh; background: radial-gradient(circle at center, #23272e 0%, #121417 100%); }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .cam-bar {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 5px; background: rgba(28, 31, 36, 0.92); padding: 5px;
+    border-radius: 10px; border: 1px solid var(--border);
+  }
+  .cam-btn {
+    background: #282c34; color: var(--text); border: 1px solid var(--border);
+    padding: 5px 9px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .cam-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+  .ref-controls { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 10; }
+  #ref-preview {
+    position: absolute; top: 46px; left: 10px; width: 125px; max-height: 150px;
+    object-fit: cover; border-radius: 8px; border: 2px solid var(--accent);
+    display: none; z-index: 10; background: #000; box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+  }
+
+  .sidebar {
+    width: 100%; background: var(--panel); border-top: 1px solid var(--border);
+    overflow-y: auto; padding: 12px 14px 28px; flex: 1;
+  }
+  @media (min-width: 850px) {
+    .sidebar { width: 430px; border-top: none; border-left: 1px solid var(--border); flex: none; }
+  }
+
+  .section-title { font-size: 11px; text-transform: uppercase; color: var(--accent); font-weight: 700; margin: 12px 0 6px; letter-spacing: 0.5px; }
+  .section-title:first-child { margin-top: 0; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  label { font-size: 11px; color: var(--muted); }
+  input, select, textarea {
+    background: #121417; border: 1px solid var(--border); color: var(--text);
+    padding: 7px 8px; border-radius: 6px; font-size: 13px; width: 100%;
+  }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
+
+  .slider-box { background: #16181c; padding: 9px; border-radius: 8px; border: 1px solid var(--border); margin-top: 8px; }
+  .slider-header { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+  input[type=range] { padding: 0; accent-color: var(--accent); width: 100%; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 8px 0; }
+  .stat-card { background: #121417; border: 1px solid var(--border); padding: 7px; border-radius: 8px; text-align: center; }
+  .stat-val { font-size: 15px; font-weight: 700; color: var(--green); }
+  .stat-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 5px 4px; border-bottom: 1px solid var(--border); }
+  td { padding: 5px 4px; border-bottom: 1px solid #23272e; }
+  .badge-ptr { background: #262a30; color: #60a5fa; padding: 2px 5px; border-radius: 4px; font-size: 10px; }
+  .badge-mad { background: #2b2318; color: #fbbf24; padding: 2px 5px; border-radius: 4px; font-size: 10px; }
+  .badge-ext { background: #1f2937; color: #34d399; padding: 2px 5px; border-radius: 4px; font-size: 10px; }
+
+  .btn-row { display: flex; gap: 8px; margin-top: 12px; }
+  .btn-action {
+    flex: 1; padding: 10px; font-weight: 700; border: none; border-radius: 8px; font-size: 12px; cursor: pointer;
+  }
+  .btn-copy { background: var(--green); color: #000; }
+  .btn-save { background: var(--blue); color: #fff; }
+
+  .saved-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .saved-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #121417; border: 1px solid var(--border); padding: 7px 10px; border-radius: 6px; font-size: 12px;
+  }
+  .saved-item span { cursor: pointer; flex: 1; }
+  .del-btn { background: none; border: none; color: #ef4444; font-weight: bold; cursor: pointer; padding: 2px 6px; }
+
+  .modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+    z-index: 50; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-box {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; width: 100%; max-width: 400px;
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+<header>
+  <h1>RENOVA 3D · TALLER</h1>
+  <div class="header-actions">
+    <button class="btn-sm accent" onclick="openImport()">📥 Importar 3D</button>
+  </div>
+</header>
+
+<div class="main-container">
+  <div id="viewer-wrap">
+    <div class="ref-controls">
+      <label class="cam-btn" style="cursor:pointer;">
+        📷 Foto Ref.
+        <input type="file" id="img-input" accept="image/*" style="display:none;">
+      </label>
+      <button class="cam-btn" id="btn-toggle-ref" style="display:none;" onclick="toggleRef()">Ocultar</button>
+    </div>
+    <img id="ref-preview" alt="Referencia">
+
+    <div class="cam-bar">
+      <button class="cam-btn active" onclick="setCam('3d', this)">3D</button>
+      <button class="cam-btn" onclick="setCam('front', this)">Frente</button>
+      <button class="cam-btn" onclick="setCam('side', this)">Lado</button>
+      <button class="cam-btn" onclick="setCam('top', this)">Arriba</button>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="section-title">1. Catálogo Rentable</div>
+    <div class="grid-2">
+      <div class="field">
+        <label>Modelo de Mueble</label>
+        <select id="model-type" onchange="applyDefaultsAndRender()">
+          <optgroup label="Cocina y Comedor">
+            <option value="barra_isla">Barra Isla + Malla/Lámina</option>
+            <option value="banca">Banca Industrial</option>
+            <option value="comedor">Mesa Comedor</option>
+            <option value="alacena">Alacena / Rack Cocina</option>
+          </optgroup>
+          <optgroup label="Baño (Lavabos)">
+            <option value="lavabo_flotante">Lavabo Flotante Toallero</option>
+            <option value="lavabo_doble">Lavabo Flotante Doble</option>
+            <option value="lavabo_piso">Vanity Lavabo Piso</option>
+          </optgroup>
+          <optgroup label="Sala, Recámara y Oficina">
+            <option value="repisa_x">Repisa Flotante Cruceta X</option>
+            <option value="escritorio">Escritorio / Mesa Trabajo</option>
+            <option value="estante">Estante / Librero</option>
+            <option value="rack_tv">Rack / Mueble TV</option>
+            <option value="mesa_centro">Mesa de Centro</option>
+            <option value="consola">Consola / Recibidor</option>
+            <option value="perchero">Perchero / Burro Ropa</option>
+            <option value="cama">Base de Cama</option>
+            <option value="buro">Buró / Mesa Lateral</option>
+            <option value="sillon">Sillón Estructura</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="field" id="levels-field">
+        <label>Niveles / Repisas</label>
+        <select id="levels" onchange="updateModel()">
+          <option value="3">3 Niveles</option>
+          <option value="4" selected>4 Niveles</option>
+          <option value="5">5 Niveles</option>
+          <option value="6">6 Niveles</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section-title">2. Medidas Generales (cm)</div>
+    <div class="grid-3">
+      <div class="field">
+        <label>Largo (cm)</label>
+        <input type="number" id="dim-l" value="160" min="25" max="350" onchange="updateModel()">
+      </div>
+      <div class="field">
+        <label>Ancho/Prof (cm)</label>
+        <input type="number" id="dim-w" value="60" min="20" max="220" onchange="updateModel()">
+      </div>
+      <div class="field">
+        <label>Alto (cm)</label>
+        <input type="number" id="dim-h" value="90" min="20" max="280" onchange="updateModel()">
+      </div>
+    </div>
+
+    <div class="section-title">3. Materiales y Calibres</div>
+    <div class="grid-3">
+      <div class="field">
+        <label>Perfil PTR</label>
+        <select id="ptr-size" onchange="updateModel()">
+          <option value="1.905">3/4" (1.9 cm)</option>
+          <option value="2.54" selected>1" (2.54 cm)</option>
+          <option value="3.175">1 1/4" (3.18 cm)</option>
+          <option value="3.81">1 1/2" (3.81 cm)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Calibre PTR</label>
+        <select id="ptr-gauge" onchange="updateModel()">
+          <option value="18">Cal. 18 (Ligero)</option>
+          <option value="16" selected>Cal. 16 (Estándar)</option>
+          <option value="14">Cal. 14 (Pesado)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Madera (mm)</label>
+        <select id="wood-thick" onchange="updateModel()">
+          <option value="1.5">15 mm</option>
+          <option value="1.8" selected>18 mm</option>
+          <option value="2.0">20 mm (2 cm)</option>
+          <option value="3.0">30 mm (3 cm)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="slider-box">
+      <div class="slider-header">
+        <span>💥 Vista Explosiva (Despiece)</span>
+        <span id="explode-val">0%</span>
+      </div>
+      <input type="range" id="explode-range" min="0" max="100" value="0" oninput="updateExplode()">
+    </div>
+
+    <div class="section-title">4. Resumen de Material</div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-val" id="stat-tramos">0</div>
+        <div class="stat-lbl">Tramos PTR (6m)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="stat-metros">0 m</div>
+        <div class="stat-lbl">Metros Lineales</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val" id="stat-peso">0 kg</div>
+        <div class="stat-lbl">Peso Fierro Aprox</div>
+      </div>
+    </div>
+
+    <div class="section-title">5. Lista de Cortes (CutList)</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Mat.</th>
+          <th>Cant.</th>
+          <th>Medida</th>
+          <th>Ubicación</th>
+        </tr>
+      </thead>
+      <tbody id="cutlist-body"></tbody>
+    </table>
+
+    <div class="btn-row">
+      <button class="btn-action btn-copy" onclick="copyCutlist()">📋 Copiar Cortes</button>
+      <button class="btn-action btn-save" onclick="saveDesign()">💾 Guardar Diseño</button>
+    </div>
+
+    <div class="section-title">6. Mis Diseños Guardados</div>
+    <div class="saved-list" id="saved-list"></div>
+  </div>
+</div>
+
+<div class="modal" id="import-modal">
+  <div class="modal-box">
+    <div class="section-title" style="margin-top:0;">📥 Cargar Diseño desde Foto / IA</div>
+    <p style="font-size:12px; color:var(--muted); margin-bottom:8px;">
+      Pega aquí el código JSON generado a partir de tu foto de referencia para verlo en 3D y guardarlo:
+    </p>
+    <textarea id="import-text" rows="5" placeholder='{"name":"Mueble cliente","pieces":[...]}'></textarea>
+    <div class="btn-row">
+      <button class="btn-action" style="background:#374151; color:#fff;" onclick="closeImport()">Cancelar</button>
+      <button class="btn-action btn-copy" onclick="processImport()">Cargar en 3D</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const wrap = document.getElementById('viewer-wrap');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 1, 2500);
+camera.position.set(190, 150, 230);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+wrap.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 50, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
+dirLight.position.set(150, 250, 180);
+scene.add(dirLight);
+
+const grid = new THREE.GridHelper(340, 34, 0x444444, 0x262930);
+scene.add(grid);
+
+const matSteel = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.4, metalness: 0.7 });
+const matWood = new THREE.MeshStandardMaterial({ color: 0xc68b59, roughness: 0.7, metalness: 0.1 });
+const matMesh = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.5, metalness: 0.6, transparent: true, opacity: 0.75 });
+const matCushion = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.85, metalness: 0.05 });
+
+let furnitureGroup = new THREE.Group();
+scene.add(furnitureGroup);
+let partsList = [];
+let currentCutlistText = "";
+let customPieces = null;
+
+const ptrWeights = {
+  "1.905": { "18": 0.68, "16": 0.85, "14": 1.08 },
+  "2.54":  { "18": 0.92, "16": 1.15, "14": 1.48 },
+  "3.175": { "18": 1.16, "16": 1.46, "14": 1.88 },
+  "3.81":  { "18": 1.41, "16": 1.77, "14": 2.29 }
+};
+
+function addPiece(w, h, d, x, y, z, matType, expDir, rotZ = 0) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  let mat = matSteel;
+  let edgeColor = 0x4b5563;
+  if (matType === 'wood') { mat = matWood; edgeColor = 0x7c5230; }
+  if (matType === 'mesh') { mat = matMesh; edgeColor = 0x9ca3af; }
+  if (matType === 'cushion') { mat = matCushion; edgeColor = 0x3f3f46; }
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.rotation.z = rotZ;
+  const edges = new THREE.EdgesGeometry(geo);
+  mesh.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: edgeColor })));
+
+  furnitureGroup.add(mesh);
+  partsList.push({ mesh, orig: new THREE.Vector3(x, y, z), dir: new THREE.Vector3(...expDir) });
+}
+
+function applyDefaultsAndRender() {
+  customPieces = null;
+  const t = document.getElementById('model-type').value;
+  if (t === 'barra_isla') setDims(160, 60, 90, "2.54", "16", "3.0");
+  else if (t === 'banca') setDims(140, 40, 45, "2.54", "14", "2.0");
+  else if (t === 'comedor') setDims(160, 85, 76, "2.54", "14", "3.0");
+  else if (t === 'alacena') setDims(150, 45, 180, "1.905", "16", "1.8");
+  else if (t === 'lavabo_flotante') setDims(70, 45, 16, "2.54", "16", "3.0");
+  else if (t === 'lavabo_doble') setDims(100, 45, 36, "2.54", "16", "3.0");
+  else if (t === 'lavabo_piso') setDims(80, 50, 82, "2.54", "16", "3.0");
+  else if (t === 'repisa_x') setDims(120, 25, 45, "1.905", "16", "2.0");
+  else if (t === 'escritorio') setDims(120, 60, 75, "2.54", "16", "1.8");
+  else if (t === 'estante') setDims(100, 40, 160, "2.54", "16", "1.8");
+  else if (t === 'rack_tv') setDims(160, 40, 55, "1.905", "16", "1.8");
+  else if (t === 'mesa_centro') setDims(100, 60, 42, "1.905", "16", "1.8");
+  else if (t === 'consola') setDims(110, 30, 80, "1.905", "16", "1.8");
+  else if (t === 'perchero') setDims(120, 45, 165, "2.54", "16", "1.8");
+  else if (t === 'cama') setDims(190, 135, 35, "3.175", "14", "2.0");
+  else if (t === 'buro') setDims(45, 40, 55, "1.905", "18", "1.8");
+  else if (t === 'sillon') setDims(72, 75, 82, "2.54", "16", "2.0");
+  updateModel();
+}
+
+function setDims(l, w, h, ptr, gauge, wt) {
+  document.getElementById('dim-l').value = l;
+  document.getElementById('dim-w').value = w;
+  document.getElementById('dim-h').value = h;
+  document.getElementById('ptr-size').value = ptr;
+  document.getElementById('ptr-gauge').value = gauge;
+  document.getElementById('wood-thick').value = wt;
+}
+
+function buildBoxFrame(L, W, y, p, expY, expZ) {
+  const largoTrav = L - 2*p;
+  const anchoTrav = W - 2*p;
+  addPiece(largoTrav, p, p, 0, y, -W/2+p/2, 'steel', [0, expY, -expZ]);
+  addPiece(largoTrav, p, p, 0, y,  W/2-p/2, 'steel', [0, expY,  expZ]);
+  addPiece(p, p, anchoTrav, -L/2+p/2, y, 0, 'steel', [-1.1, expY, 0]);
+  addPiece(p, p, anchoTrav,  L/2-p/2, y, 0, 'steel', [ 1.1, expY, 0]);
+  return (2 * largoTrav) + (2 * anchoTrav);
+}
+
+function buildFourPosts(L, W, hTotal, p, yOffset = 0) {
+  const pts = [
+    [-L/2+p/2, yOffset + hTotal/2, -W/2+p/2, [-1.1, 0, -1.1]],
+    [ L/2-p/2, yOffset + hTotal/2, -W/2+p/2, [ 1.1, 0, -1.1]],
+    [-L/2+p/2, yOffset + hTotal/2,  W/2-p/2, [-1.1, 0,  1.1]],
+    [ L/2-p/2, yOffset + hTotal/2,  W/2-p/2, [ 1.1, 0,  1.1]]
+  ];
+  pts.forEach(pos => addPiece(p, hTotal, p, pos[0], pos[1], pos[2], 'steel', pos[3]));
+  return 4 * hTotal;
+}
+
+function updateModel() {
+  while(furnitureGroup.children.length > 0) furnitureGroup.remove(furnitureGroup.children[0]);
+  partsList = [];
+
+  const type = document.getElementById('model-type').value;
+  const L = parseFloat(document.getElementById('dim-l').value) || 100;
+  const W = parseFloat(document.getElementById('dim-w').value) || 40;
+  const H = parseFloat(document.getElementById('dim-h').value) || 90;
+  const p = parseFloat(document.getElementById('ptr-size').value);
+  const gauge = document.getElementById('ptr-gauge').value;
+  const wt = parseFloat(document.getElementById('wood-thick').value);
+  const levels = parseInt(document.getElementById('levels').value);
+
+  document.getElementById('levels-field').style.display = (type === 'estante' && !customPieces) ? 'flex' : 'none';
+
+  let cutlist = [];
+  let totalPtrCm = 0;
+
+  if (customPieces) {
+    customPieces.pieces.forEach(item => {
+      addPiece(item.w, item.h, item.d, item.x, item.y, item.z, item.mat || 'steel', item.exp || [0,0.5,0], item.rotZ || 0);
+    });
+    cutlist = customPieces.cutlist || [];
+    totalPtrCm = customPieces.totalPtrCm || 0;
+
+  } else if (type === 'barra_isla') {
+    const hMetal = H - wt;
+    const wStruct = Math.max(30, W * 0.68); // Estructura ocupando ~68% del fondo, dejando vuelo para bancos
+    const zOffset = -(W - wStruct) / 2;
+
+    totalPtrCm += buildFourPosts(L, wStruct, hMetal, p, 0);
+    // Ajustar z de postes al módulo trasero
+    partsList.forEach(pt => { if (Math.abs(pt.orig.z) > 1) pt.mesh.position.z += zOffset; pt.orig.z += zOffset; });
+
+    const yMid = Math.round(hMetal * 0.62);
+    const yBot = 10;
+    const yTop = hMetal - p/2;
+
+    // Marcos interno para que queden centrados en zOffset
+    const largoTrav = L - 2*p;
+    const anchoTrav = wStruct - 2*p;
+    [yBot, yMid, yTop].forEach((y, idx) => {
+      addPiece(largoTrav, p, p, 0, y, zOffset - wStruct/2 + p/2, 'steel', [0, idx-1, -1.2]);
+      addPiece(largoTrav, p, p, 0, y, zOffset + wStruct/2 - p/2, 'steel', [0, idx-1,  1.2]);
+      addPiece(p, p, anchoTrav, -L/2+p/2, y, zOffset, 'steel', [-1.2, idx-1, 0]);
+      addPiece(p, p, anchoTrav,  L/2-p/2, y, zOffset, 'steel', [ 1.2, idx-1, 0]);
+      totalPtrCm += 2*largoTrav + 2*anchoTrav;
+    });
+
+    // Metal desplegado en entrepaño medio y faldón trasero + repisa inferior
+    const hMidPanel = yTop - yMid - p;
+    addPiece(largoTrav, hMidPanel, 0.4, 0, yMid + p/2 + hMidPanel/2, zOffset - wStruct/2 + p/2, 'mesh', [0, 0.3, -1.6]);
+    addPiece(largoTrav, 0.4, anchoTrav, 0, yMid + p/2 + 0.2, zOffset, 'mesh', [0, 0.5, 0]);
+    addPiece(largoTrav - 0.2, wt, anchoTrav - 0.2, 0, yBot + p/2 + wt/2, zOffset, 'wood', [0, -0.3, 0]);
+
+    // Cubierta barra completa con vuelo
+    addPiece(L, wt, W, 0, hMetal + wt/2, 0, 'wood', [0, 1.5, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: hMetal.toFixed(1) + ' cm', desc: 'Patas verticales' });
+    cutlist.push({ mat: 'PTR', qty: 6, len: largoTrav.toFixed(1) + ' cm', desc: 'Largueros (3 niveles)' });
+    cutlist.push({ mat: 'PTR', qty: 6, len: anchoTrav.toFixed(1) + ' cm', desc: 'Laterales módulo' });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Cubierta barra (${wt*10}mm)` });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${(largoTrav-0.2).toFixed(1)} × ${(anchoTrav-0.2).toFixed(1)} cm`, desc: `Repisa inferior (${wt*10}mm)` });
+    cutlist.push({ mat: 'EXT', qty: 1, len: `${((largoTrav*(hMidPanel + anchoTrav))/10000).toFixed(2)} m²`, desc: 'Metal desplegado / malla' });
+
+  } else if (type === 'repisa_x') {
+    // Dos soportes laterales rectangulares con cruceta en X + dos tablas corridas
+    const hBox = H - 2*wt;
+    const sideW = Math.min(28, W);
+    const xLeft = -L/2 + sideW/2 + p/2;
+    const xRight = L/2 - sideW/2 - p/2;
+
+    [xLeft, xRight].forEach((xPos, idx) => {
+      const dirX = idx === 0 ? -1.3 : 1.3;
+      addPiece(p, hBox, p, xPos, H/2, -sideW/2+p/2, 'steel', [dirX, 0, -0.8]);
+      addPiece(p, hBox, p, xPos, H/2,  sideW/2-p/2, 'steel', [dirX, 0,  0.8]);
+      addPiece(p, p, sideW - 2*p, xPos, H/2 - hBox/2 + p/2, 0, 'steel', [dirX, -0.6, 0]);
+      addPiece(p, p, sideW - 2*p, xPos, H/2 + hBox/2 - p/2, 0, 'steel', [dirX,  0.6, 0]);
+      // Cruceta en X (2 diagonales)
+      const diagLen = Math.hypot(hBox - 2*p, sideW - 2*p);
+      const ang = Math.atan2(hBox - 2*p, sideW - 2*p);
+      addPiece(p*0.7, diagLen, p*0.7, xPos, H/2, 0, 'steel', [dirX, 0.2, 0.4], ang);
+      addPiece(p*0.7, diagLen, p*0.7, xPos, H/2, 0, 'steel', [dirX, -0.2, -0.4], -ang);
+      totalPtrCm += 2*hBox + 2*(sideW-2*p) + 2*diagLen;
+    });
+
+    // 2 Tablas corridas (inferior y superior)
+    addPiece(L, wt, W, 0, wt/2, 0, 'wood', [0, -0.8, 0]);
+    addPiece(L, wt, W, 0, H - wt/2, 0, 'wood', [0, 1.2, 0]);
+
+    const diagCut = Math.hypot(hBox - 2*p, sideW - 2*p);
+    cutlist.push({ mat: 'PTR', qty: 4, len: hBox.toFixed(1) + ' cm', desc: 'Verticales soportes laterales' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (sideW - 2*p).toFixed(1) + ' cm', desc: 'Horizontales soportes laterales' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: diagCut.toFixed(1) + ' cm', desc: 'Crucetas en X (cortes angulares)' });
+    cutlist.push({ mat: 'MAD', qty: 2, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Repisas corridas (${wt*10}mm)` });
+
+  } else if (type === 'lavabo_flotante') {
+    // Marco rectangular volado + cubierta superior (tipo foto 5)
+    const hFrame = Math.max(10, H - wt);
+    totalPtrCm += buildBoxFrame(L, W, p/2, p, -0.5, 0.8);
+    totalPtrCm += buildBoxFrame(L, W, hFrame - p/2, p, 0.5, 0.8);
+    const vLen = Math.max(2, hFrame - 2*p);
+    [[-L/2+p/2, -W/2+p/2], [L/2-p/2, -W/2+p/2], [-L/2+p/2, W/2-p/2], [L/2-p/2, W/2-p/2]].forEach(c => {
+      addPiece(p, vLen, p, c[0], hFrame/2, c[1], 'steel', [c[0]>0?1:-1, 0, c[1]>0?1:-1]);
+    });
+    totalPtrCm += 4 * vLen;
+    addPiece(L, wt, W, 0, hFrame + wt/2, 0, 'wood', [0, 1.3, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros marco flotante' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (W - 2*p).toFixed(1) + ' cm', desc: 'Laterales marco flotante' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: vLen.toFixed(1) + ' cm', desc: 'Verticales marco flotante' });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Cubierta lavabo (${wt*10}mm)` });
+
+  } else if (type === 'lavabo_doble') {
+    // Estructura flotante en C de 2 niveles (tipo foto 6)
+    const hTotal = H - wt;
+    const vSide = Math.max(12, hTotal - p);
+    // Respaldo trasero vertical
+    addPiece(p, vSide, p, -L/2+p/2, p/2 + vSide/2, -W/2+p/2, 'steel', [-1, 0, -1]);
+    addPiece(p, vSide, p,  L/2-p/2, p/2 + vSide/2, -W/2+p/2, 'steel', [ 1, 0, -1]);
+    totalPtrCm += 2 * vSide;
+
+    // Nivel inferior y nivel superior
+    [p/2, hTotal - p/2].forEach((yLvl, idx) => {
+      addPiece(L - 2*p, p, p, 0, yLvl, -W/2+p/2, 'steel', [0, idx===0?-0.6:0.6, -1]);
+      addPiece(p, p, W - p, -L/2+p/2, yLvl, p/2, 'steel', [-1, idx===0?-0.6:0.6, 0.5]);
+      addPiece(p, p, W - p,  L/2-p/2, yLvl, p/2, 'steel', [ 1, idx===0?-0.6:0.6, 0.5]);
+      totalPtrCm += (L - 2*p) + 2*(W - p);
+    });
+    addPiece(L, wt, W, 0, p + wt/2, 0, 'wood', [0, -0.3, 0]);
+    addPiece(L, wt, W, 0, hTotal + wt/2, 0, 'wood', [0, 1.3, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 2, len: vSide.toFixed(1) + ' cm', desc: 'Verticales respaldo muro' });
+    cutlist.push({ mat: 'PTR', qty: 2, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros traseros sup/inf' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (W - p).toFixed(1) + ' cm', desc: 'Brazos laterales volados' });
+    cutlist.push({ mat: 'MAD', qty: 2, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Tableros sup e inf (${wt*10}mm)` });
+
+  } else if (type === 'lavabo_piso') {
+    // Vanity con patas al piso, barra toallera y repisa inferior (tipo foto 7)
+    const hMetal = H - wt;
+    totalPtrCm += buildFourPosts(L, W, hMetal, p, 0);
+    const yBot = 14;
+    const yTop = hMetal - p/2;
+    totalPtrCm += buildBoxFrame(L, W, yBot, p, -0.6, 0.8);
+    totalPtrCm += buildBoxFrame(L, W, yTop, p,  0.5, 0.8);
+    // Barra toallera frontal un poco más abajo del marco superior
+    addPiece(L - 2*p, p*0.75, p*0.75, 0, yTop - 6, W/2 - p/2, 'steel', [0, 0.2, 1.4]);
+    totalPtrCm += (L - 2*p);
+
+    addPiece(L - 2*p - 0.2, wt, W - 0.2, 0, yBot + p/2 + wt/2, 0, 'wood', [0, -0.2, 0]);
+    addPiece(L, wt, W, 0, hMetal + wt/2, 0, 'wood', [0, 1.3, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: hMetal.toFixed(1) + ' cm', desc: 'Patas verticales' });
+    cutlist.push({ mat: 'PTR', qty: 5, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros + toallero frontal' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (W - 2*p).toFixed(1) + ' cm', desc: 'Laterales sup/inf' });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Cubierta lavabo (${wt*10}mm)` });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${(L-2*p-0.2).toFixed(1)} × ${(W-2*p-0.2).toFixed(1)} cm`, desc: `Repisa inferior (${wt*10}mm)` });
+
+  } else if (type === 'sillon') {
+    // Estructura industrial de sillón con marco de asiento, respaldo y descansabrazos (tipo foto 4)
+    const hSeat = Math.min(48, H * 0.52);
+    const hBack = H;
+    const frontPosts = [[-L/2+p/2, hSeat/2, W/2-p/2, [-1.1, 0, 1.1]], [L/2-p/2, hSeat/2, W/2-p/2, [1.1, 0, 1.1]]];
+    const backPosts = [[-L/2+p/2, hBack/2, -W/2+p/2, [-1.1, 0, -1.1]], [L/2-p/2, hBack/2, -W/2+p/2, [1.1, 0, -1.1]]];
+    [...frontPosts, ...backPosts].forEach(pos => addPiece(p, pos[1]*2, p, pos[0], pos[1], pos[2], 'steel', pos[3]));
+    totalPtrCm += 2*hSeat + 2*hBack;
+
+    // Marco de asiento y descansabrazos
+    totalPtrCm += buildBoxFrame(L, W, hSeat - p/2, p, 0, 0.7);
+    const armY = hSeat + 16;
+    addPiece(p, p, W, -L/2+p/2, armY, 0, 'steel', [-1.3, 0.6, 0]);
+    addPiece(p, p, W,  L/2-p/2, armY, 0, 'steel', [ 1.3, 0.6, 0]);
+    addPiece(p, 16, p, -L/2+p/2, hSeat + 8, W/2-p/2, 'steel', [-1.3, 0.3, 1.1]);
+    addPiece(p, 16, p,  L/2-p/2, hSeat + 8, W/2-p/2, 'steel', [ 1.3, 0.3, 1.1]);
+    totalPtrCm += 2*W + 32;
+
+    // Cojines base y respaldo
+    addPiece(L - 2*p, 12, W - 2*p, 0, hSeat + 6, 0, 'cushion', [0, 1.1, 0]);
+    addPiece(L - 2*p, Math.max(20, H - hSeat - 6), 12, 0, hSeat + (H - hSeat)/2, -W/2 + 8, 'cushion', [0, 1.2, -1.2]);
+
+    cutlist.push({ mat: 'PTR', qty: 2, len: hSeat.toFixed(1) + ' cm', desc: 'Patas delanteras' });
+    cutlist.push({ mat: 'PTR', qty: 2, len: hBack.toFixed(1) + ' cm', desc: 'Postes traseros respaldo' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (W - 2*p).toFixed(1) + ' cm', desc: 'Laterales asiento + descansabrazos' });
+    cutlist.push({ mat: 'PTR', qty: 2, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros asiento' });
+    cutlist.push({ mat: 'EXT', qty: 2, len: 'Asiento + Respaldo', desc: 'Cojinería / tapicería' });
+
+  } else if (type === 'perchero') {
+    const hMetal = H - wt;
+    // Dos marcos tipo A o rectángulos laterales + tubo/PTR superior y base
+    totalPtrCm += buildFourPosts(L, W, hMetal, p, 0);
+    totalPtrCm += buildBoxFrame(L, W, p/2, p, -0.7, 0.8);
+    totalPtrCm += buildBoxFrame(L, W, hMetal - p/2, p, 0.7, 0.8);
+    // Repisa inferior de madera
+    addPiece(L - 2*p - 0.2, wt, W - 0.2, 0, p + wt/2, 0, 'wood', [0, -0.3, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: hMetal.toFixed(1) + ' cm', desc: 'Postes verticales' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros base y superior (colgado)' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (W - 2*p).toFixed(1) + ' cm', desc: 'Laterales base y superior' });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${(L-2*p-0.2).toFixed(1)} × ${(W-2*p-0.2).toFixed(1)} cm`, desc: `Repisa zapatos/cajas (${wt*10}mm)` });
+
+  } else if (type === 'cama') {
+    const hMetal = H - wt;
+    totalPtrCm += buildFourPosts(L, W, hMetal, p, 0);
+    totalPtrCm += buildBoxFrame(L, W, hMetal - p/2, p, 0.5, 0.8);
+    // Travesaños transversales de soporte para colchón/tarima
+    const slats = 4;
+    const anchoTrav = W - 2*p;
+    for (let i = 1; i <= slats; i++) {
+      const xPos = -L/2 + (L / (slats + 1)) * i;
+      addPiece(p, p, anchoTrav, xPos, hMetal - p/2, 0, 'steel', [0, 0.3, 0]);
+      totalPtrCm += anchoTrav;
+    }
+    addPiece(L, wt, W, 0, hMetal + wt/2, 0, 'wood', [0, 1.4, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: hMetal.toFixed(1) + ' cm', desc: 'Patas base cama' });
+    cutlist.push({ mat: 'PTR', qty: 2, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros laterales' });
+    cutlist.push({ mat: 'PTR', qty: 2 + slats, len: anchoTrav.toFixed(1) + ' cm', desc: 'Cabeceros + travesaños soporte' });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Tarima / base (${wt*10}mm)` });
+
+  } else if (type === 'comedor' || type === 'escritorio' || type === 'consola') {
+    const hMetal = H - wt;
+    totalPtrCm += buildFourPosts(L, W, hMetal, p, 0);
+    const yTop = hMetal - p/2;
+    const yBot = 15;
+    totalPtrCm += buildBoxFrame(L, W, yTop, p, 0.5, 0.8);
+    // Amarre inferior
+    const largoTrav = L - 2*p;
+    const anchoTrav = W - 2*p;
+    addPiece(largoTrav, p, p, 0, yBot, -W/2+p/2, 'steel', [0, -0.5, -1]);
+    addPiece(p, p, anchoTrav, -L/2+p/2, yBot, 0, 'steel', [-1, -0.5, 0]);
+    addPiece(p, p, anchoTrav,  L/2-p/2, yBot, 0, 'steel', [ 1, -0.5, 0]);
+    totalPtrCm += largoTrav + 2*anchoTrav;
+    addPiece(L, wt, W, 0, hMetal + wt/2, 0, 'wood', [0, 1.5, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: hMetal.toFixed(1) + ' cm', desc: 'Patas verticales' });
+    cutlist.push({ mat: 'PTR', qty: 3, len: largoTrav.toFixed(1) + ' cm', desc: 'Largueros (2 sup, 1 amarre inf)' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: anchoTrav.toFixed(1) + ' cm', desc: 'Laterales (2 sup, 2 inf)' });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Cubierta (${wt*10}mm)` });
+
+  } else if (type === 'banca') {
+    const hMetal = H - wt;
+    const vertP = Math.max(5, hMetal - 2*p);
+    [-L/2+p/2, L/2-p/2].forEach((xPos, idx) => {
+      const dirX = idx === 0 ? -1.2 : 1.2;
+      addPiece(p, p, W, xPos, p/2, 0, 'steel', [dirX, -0.5, 0]);
+      addPiece(p, p, W, xPos, hMetal - p/2, 0, 'steel', [dirX, 0.5, 0]);
+      addPiece(p, vertP, p, xPos, hMetal/2, -W/2+p/2, 'steel', [dirX, 0, -0.5]);
+      addPiece(p, vertP, p, xPos, hMetal/2,  W/2-p/2, 'steel', [dirX, 0,  0.5]);
+      totalPtrCm += 2*W + 2*vertP;
+    });
+    const largoTrav = L - 2*p;
+    addPiece(largoTrav, p, p, 0, hMetal - p/2, -W/2+p/2, 'steel', [0, 0.4, -0.8]);
+    addPiece(largoTrav, p, p, 0, hMetal - p/2,  W/2-p/2, 'steel', [0, 0.4,  0.8]);
+    totalPtrCm += 2 * largoTrav;
+    addPiece(L, wt, W, 0, hMetal + wt/2, 0, 'wood', [0, 1.4, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: W.toFixed(1) + ' cm', desc: 'Horizontales marcos laterales' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: vertP.toFixed(1) + ' cm', desc: 'Verticales marcos laterales' });
+    cutlist.push({ mat: 'PTR', qty: 2, len: largoTrav.toFixed(1) + ' cm', desc: 'Largueros unión asiento' });
+    cutlist.push({ mat: 'MAD', qty: 1, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Asiento (${wt*10}mm)` });
+
+  } else if (type === 'rack_tv' || type === 'mesa_centro' || type === 'buro') {
+    const hMetal = H - wt;
+    totalPtrCm += buildFourPosts(L, W, hMetal, p, 0);
+    const yBot = 12;
+    const yTop = hMetal - p/2;
+    totalPtrCm += buildBoxFrame(L, W, yBot, p, -0.5, 0.8);
+    totalPtrCm += buildBoxFrame(L, W, yTop, p,  0.5, 0.8);
+
+    // Divisor central vertical para rack TV o mesa grande
+    const hDiv = Math.max(4, yTop - yBot - p);
+    addPiece(p, hDiv, p, 0, yBot + p/2 + hDiv/2, -W/2+p/2, 'steel', [0, 0, -0.8]);
+    addPiece(p, hDiv, p, 0, yBot + p/2 + hDiv/2,  W/2-p/2, 'steel', [0, 0,  0.8]);
+    totalPtrCm += 2 * hDiv;
+
+    addPiece(L - 2*p - 0.2, wt, W - 0.2, 0, yBot + p/2 + wt/2, 0, 'wood', [0, -0.2, 0]);
+    addPiece(L, wt, W, 0, hMetal + wt/2, 0, 'wood', [0, 1.3, 0]);
+
+    cutlist.push({ mat: 'PTR', qty: 4, len: hMetal.toFixed(1) + ' cm', desc: 'Patas verticales' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros sup/inf' });
+    cutlist.push({ mat: 'PTR', qty: 4, len: (W - 2*p).toFixed(1) + ' cm', desc: 'Laterales sup/inf' });
+    cutlist.push({ mat: 'PTR', qty: 2, len: hDiv.toFixed(1) + ' cm', desc: 'Divisores centrales' });
+    cutlist.push({ mat: 'MAD', qty: 2, len: `${L.toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Cubierta y entrepaño (${wt*10}mm)` });
+
+  } else if (type === 'alacena') {
+    totalPtrCm += buildFourPosts(L, W, H, p, 0);
+    cutlist.push({ mat: 'PTR', qty: 4, len: H.toFixed(1) + ' cm', desc: 'Postes exteriores' });
+
+    const yLevels = [12, Math.round(H * 0.48), Math.round(H * 0.74), H - p/2];
+    yLevels.forEach((y, i) => {
+      totalPtrCm += buildBoxFrame(L, W, y, p, (i-1.5)*0.4, 1.0);
+      addPiece(L - 2*p - 0.2, wt, W - 0.2, 0, y + p/2 + wt/2, 0, 'wood', [0, (i-1.5)*0.5 + 0.5, 0]);
+    });
+    const hModBajo = Math.max(4, yLevels[1] - yLevels[0] - p);
+    const yModCentro = yLevels[0] + p/2 + hModBajo/2;
+    addPiece(p, hModBajo, p, 0, yModCentro, -W/2+p/2, 'steel', [0, 0, -0.8]);
+    addPiece(p, hModBajo, p, 0, yModCentro,  W/2-p/2, 'steel', [0, 0,  0.8]);
+    totalPtrCm += 2 * hModBajo;
+
+    cutlist.push({ mat: 'PTR', qty: 8, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros 4 niveles' });
+    cutlist.push({ mat: 'PTR', qty: 8, len: (W - 2*p).toFixed(1) + ' cm', desc: 'Laterales 4 niveles' });
+    cutlist.push({ mat: 'PTR', qty: 2, len: hModBajo.toFixed(1) + ' cm', desc: 'Divisores centrales módulo bajo' });
+    cutlist.push({ mat: 'MAD', qty: 4, len: `${(L-2*p-0.2).toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Tableros (${wt*10}mm)` });
+
+  } else {
+    // Estante / Librero
+    totalPtrCm += buildFourPosts(L, W, H, p, 0);
+    cutlist.push({ mat: 'PTR', qty: 4, len: H.toFixed(1) + ' cm', desc: 'Postes verticales' });
+
+    const startY = 10;
+    const stepY = (H - startY - p - wt) / Math.max(1, levels - 1);
+    for (let i = 0; i < levels; i++) {
+      const y = startY + i * stepY;
+      totalPtrCm += buildBoxFrame(L, W, y, p, (i-levels/2)*0.4, 1.2);
+      addPiece(L - 2*p - 0.2, wt, W - 0.2, 0, y + p/2 + wt/2, 0, 'wood', [0, (i-levels/2)*0.5 + 0.5, 0]);
+    }
+    cutlist.push({ mat: 'PTR', qty: levels*2, len: (L - 2*p).toFixed(1) + ' cm', desc: 'Largueros frente/atrás' });
+    cutlist.push({ mat: 'PTR', qty: levels*2, len: (W - 2*p).toFixed(1) + ' cm', desc: 'Travesaños laterales' });
+    cutlist.push({ mat: 'MAD', qty: levels, len: `${(L-2*p-0.2).toFixed(1)} × ${W.toFixed(1)} cm`, desc: `Repisas (${wt*10}mm)` });
+  }
+
+  const totalMeters = totalPtrCm / 100;
+  const tramos = Math.ceil((totalMeters * 1.05) / 6);
+  const weightPerM = ptrWeights[document.getElementById('ptr-size').value][gauge] || 1.15;
+  const totalWeight = totalMeters * weightPerM;
+
+  document.getElementById('stat-tramos').innerText = tramos;
+  document.getElementById('stat-metros').innerText = totalMeters.toFixed(2) + ' m';
+  document.getElementById('stat-peso').innerText = totalWeight.toFixed(1) + ' kg';
+
+  const tbody = document.getElementById('cutlist-body');
+  tbody.innerHTML = '';
+  const ptrLabel = document.getElementById('ptr-size').selectedOptions[0].text.split(' ')[0];
+  currentCutlistText = `📐 DESPIECE RENOVA 3D (${L}x${W}x${H} cm | PTR ${ptrLabel} Cal.${gauge})\n`;
+  currentCutlistText += `📦 Material: ${tramos} tramo(s) de 6m (${totalMeters.toFixed(2)}m lineales) | Peso aprox: ${totalWeight.toFixed(1)} kg\n\n`;
+
+  cutlist.forEach(item => {
+    const tr = document.createElement('tr');
+    const badge = item.mat === 'PTR'
+      ? `<span class="badge-ptr">PTR</span>`
+      : item.mat === 'MAD'
+      ? `<span class="badge-mad">MAD</span>`
+      : `<span class="badge-ext">EXT</span>`;
+    tr.innerHTML = `<td>${badge}</td><td><strong>${item.qty}x</strong></td><td>${item.len}</td><td>${item.desc}</td>`;
+    tbody.appendChild(tr);
+    currentCutlistText += `• [${item.mat}] ${item.qty} pzas de ${item.len} -> ${item.desc}\n`;
+  });
+
+  controls.target.set(0, H/2, 0);
+  updateExplode();
+}
+
+function updateExplode() {
+  const val = parseInt(document.getElementById('explode-range').value);
+  document.getElementById('explode-val').innerText = val + '%';
+  const factor = val * 0.35;
+  partsList.forEach(p => {
+    p.mesh.position.set(p.orig.x + p.dir.x * factor, p.orig.y + p.dir.y * factor, p.orig.z + p.dir.z * factor);
+  });
+}
+
+function setCam(view, btn) {
+  document.querySelectorAll('.cam-btn').forEach(b => b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  const H = parseFloat(document.getElementById('dim-h').value) || 100;
+  const dist = Math.max(200, H * 1.7);
+  controls.target.set(0, H/2, 0);
+
+  if (view === '3d') camera.position.set(dist * 0.8, H * 0.9, dist * 0.9);
+  if (view === 'front') camera.position.set(0, H/2, dist);
+  if (view === 'side') camera.position.set(dist, H/2, 0);
+  if (view === 'top') camera.position.set(0, dist * 1.2, 1);
+  controls.update();
+}
+
+function copyCutlist() {
+  navigator.clipboard.writeText(currentCutlistText).then(() => {
+    alert("✅ Lista de cortes copiada al portapapeles.");
+  });
+}
+
+function saveDesign() {
+  const defaultName = document.getElementById('model-type').selectedOptions[0].text + ` (${document.getElementById('dim-l').value}x${document.getElementById('dim-h').value})`;
+  const name = prompt("Nombre para guardar este diseño:", customPieces ? customPieces.name : defaultName);
+  if (!name) return;
+
+  const saved = JSON.parse(localStorage.getItem('renova_designs') || '[]');
+  saved.push({
+    name,
+    type: document.getElementById('model-type').value,
+    l: document.getElementById('dim-l').value,
+    w: document.getElementById('dim-w').value,
+    h: document.getElementById('dim-h').value,
+    ptr: document.getElementById('ptr-size').value,
+    gauge: document.getElementById('ptr-gauge').value,
+    wt: document.getElementById('wood-thick').value,
+    levels: document.getElementById('levels').value,
+    customPieces: customPieces
+  });
+  localStorage.setItem('renova_designs', JSON.stringify(saved));
+  renderSavedList();
+}
+
+function renderSavedList() {
+  const list = document.getElementById('saved-list');
+  const saved = JSON.parse(localStorage.getItem('renova_designs') || '[]');
+  if (saved.length === 0) {
+    list.innerHTML = '<div style="font-size:11px; color:var(--muted);">Aún no tienes muebles guardados.</div>';
+    return;
+  }
+  list.innerHTML = '';
+  saved.forEach((d, idx) => {
+    const div = document.createElement('div');
+    div.className = 'saved-item';
+    div.innerHTML = `<span onclick="loadDesign(${idx})">📐 <strong>${d.name}</strong></span><button class="del-btn" onclick="deleteDesign(${idx})">✕</button>`;
+    list.appendChild(div);
+  });
+}
+
+function loadDesign(idx) {
+  const saved = JSON.parse(localStorage.getItem('renova_designs') || '[]');
+  const d = saved[idx];
+  if (!d) return;
+  document.getElementById('model-type').value = d.type;
+  document.getElementById('dim-l').value = d.l;
+  document.getElementById('dim-w').value = d.w;
+  document.getElementById('dim-h').value = d.h;
+  document.getElementById('ptr-size').value = d.ptr;
+  document.getElementById('ptr-gauge').value = d.gauge;
+  document.getElementById('wood-thick').value = d.wt;
+  document.getElementById('levels').value = d.levels;
+  customPieces = d.customPieces || null;
+  updateModel();
+}
+
+function deleteDesign(idx) {
+  const saved = JSON.parse(localStorage.getItem('renova_designs') || '[]');
+  saved.splice(idx, 1);
+  localStorage.setItem('renova_designs', JSON.stringify(saved));
+  renderSavedList();
+}
+
+function openImport() { document.getElementById('import-modal').style.display = 'flex'; }
+function closeImport() { document.getElementById('import-modal').style.display = 'none'; }
+function processImport() {
+  try {
+    const data = JSON.parse(document.getElementById('import-text').value);
+    if (!data.pieces || !Array.isArray(data.pieces)) throw new Error();
+    customPieces = data;
+    if (data.l) document.getElementById('dim-l').value = data.l;
+    if (data.w) document.getElementById('dim-w').value = data.w;
+    if (data.h) document.getElementById('dim-h').value = data.h;
+    closeImport();
+    updateModel();
+    alert("✅ Diseño cargado en 3D. Dale a 'Guardar Diseño' si lo quieres conservar.");
+  } catch (e) {
+    alert("❌ El código pegado no tiene el formato correcto. Asegúrate de copiarlo completo.");
+  }
+}
+
+document.getElementById('img-input').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const img = document.getElementById('ref-preview');
+    img.src = ev.target.result;
+    img.style.display = 'block';
+    document.getElementById('btn-toggle-ref').style.display = 'inline-block';
+    document.getElementById('btn-toggle-ref').innerText = 'Ocultar';
+  };
+  reader.readAsDataURL(file);
+});
+
+function toggleRef() {
+  const img = document.getElementById('ref-preview');
+  const btn = document.getElementById('btn-toggle-ref');
+  img.style.display = (img.style.display === 'none') ? 'block' : 'none';
+  btn.innerText = (img.style.display === 'none') ? 'Ver Foto' : 'Ocultar';
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = wrap.clientWidth / wrap.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+renderSavedList();
+updateModel();
+animate();
+</script>
+</body>
+</html>
